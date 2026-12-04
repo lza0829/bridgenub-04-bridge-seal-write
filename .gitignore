@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/data/
+backend/tests/_testdata/
+
+# Node / 前端构建
+node_modules/
+dist/
+
+# 本地冒烟数据
+/tmp/

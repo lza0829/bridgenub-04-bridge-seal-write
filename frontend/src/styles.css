@@ -130,6 +130,18 @@ th { background: #eef3f9; color: var(--次); font-weight: 600; }
 .错 { color: #a33; white-space: pre-wrap; }
 .过 { color: #1a7a4c; font-weight: 700; }
 .漂 { color: var(--洋红); font-weight: 700; }
+.徽 {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.徽封 { background: #f6d9e9; color: #a02368; border: 1px solid #d6408f; }
+.徽开 { background: #dcf1ea; color: #1a7a4c; border: 1px solid #35a077; }
+tr.行封 { background: rgba(214, 64, 143, 0.07); }
+input, select {
+  font: inherit; padding: 8px 12px; border: 1px solid var(--线);
+  border-radius: 999px; background: #fff; color: var(--墨); min-width: 180px;
+}
+h3 { margin: 14px 0 8px; font-size: 15px; color: var(--冰深); }
 @media (max-width: 860px) {
   .壳 { grid-template-columns: 1fr; }
   .右坞 { order: 0; height: auto; position: relative; border-left: 0; border-bottom: 1px solid #243044; }

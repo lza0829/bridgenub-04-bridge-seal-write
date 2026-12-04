@@ -2,23 +2,10 @@ import os
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 os.environ["数据目录"] = str(Path(__file__).resolve().parent / "_testdata")
 
-from app.main import app  # noqa: E402
-
-
-@pytest.fixture()
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("数据目录", str(tmp_path))
-    from app import seed
-    import app.db as dbmod
-
-    dbmod.数据目录 = Path(tmp_path)
-    dbmod.库路径 = Path(tmp_path) / "桥纽.db"
-    seed.初始化库()
-    return TestClient(app)
+from app.main import app  # noqa: E402,F401
 
 
 def test_健康(client):
@@ -35,6 +22,10 @@ def test_主链成对挂缆忙拆(client):
     assert br["桥号"]
     cable = client.post("/挂缆入桥", json={}).json()
     assert cable["缆号"]
+    # 挂缆回包缺封印证整拒：回包必须带桥号/封印态印证
+    印证 = cable["封印证"]
+    assert 印证["桥号"] == br["桥号"]
+    assert 印证["封印态"] == "未封"
     busy = client.post("/占忙点", json={"缆号": cable["缆号"]}).json()
     assert busy["态"] == "忙"
     bad = client.post("/强拆挂缆", json={"缆号": cable["缆号"]}).json()

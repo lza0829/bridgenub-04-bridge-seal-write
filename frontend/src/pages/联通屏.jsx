@@ -35,11 +35,16 @@ export default function 联通屏() {
       </div>
       {错 && <p className="错">{错}</p>}
       {概 && (
-        <div className="格">
-          {Object.entries(概).map(([k, v]) => (
-            <div className="项" key={k}><span>{k}</span><b>{v}</b></div>
-          ))}
-        </div>
+        <>
+          <div className="格">
+            {Object.entries(概).map(([k, v]) => (
+              <div className="项" key={k}><span>{k}</span><b>{v}</b></div>
+            ))}
+          </div>
+          <p className="空">
+            封印数 / 揭封数 / 半写袋为后端权威计数，本屏只旁听，不做本地加减。
+          </p>
+        </>
       )}
       <h2 style={{ marginTop: 18 }}>空桩 ({空桩.length})</h2>
       <div className="表壳">

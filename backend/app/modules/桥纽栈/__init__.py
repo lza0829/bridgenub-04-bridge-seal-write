@@ -1,12 +1,18 @@
 """虚接口 / 桥接挂口主链。"""
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 
 
 class 桥纽异常(Exception):
-    pass
+    """携带错码：封印/挂缆各闸同屏回错。"""
+
+    def __init__(self, 消息: str, 错码: str = ""):
+        super().__init__(消息)
+        self.消息 = 消息
+        self.错码 = 错码 or 消息
 
 
 def 现在() -> str:
@@ -74,8 +80,20 @@ CREATE TABLE IF NOT EXISTS 空桩 (
 
 
 def 演示清台(c) -> dict:
+    from app.modules import 拆桥封印写
+
     初始化(c)
-    for t in ("拆缆账", "通断试", "挂缆单", "桥盘台", "对端口", "网域袋"):
+    拆桥封印写.初始化封印表(c)
+    for t in (
+        "封印半写袋",
+        "封印票",
+        "拆缆账",
+        "通断试",
+        "挂缆单",
+        "桥盘台",
+        "对端口",
+        "网域袋",
+    ):
         c.execute(f"DELETE FROM {t}")
     ts = 现在()
     c.execute(
@@ -100,7 +118,17 @@ def 总览(c) -> dict:
         "忙缆": c.execute("SELECT COUNT(*) FROM 挂缆单 WHERE 态='忙'").fetchone()[0],
         "试次": c.execute("SELECT COUNT(*) FROM 通断试").fetchone()[0],
         "拆账行": c.execute("SELECT COUNT(*) FROM 拆缆账").fetchone()[0],
+        **_封印计数(c),
     }
+
+
+def _封印计数(c) -> dict:
+    from app.modules import 拆桥封印写
+
+    try:
+        return 拆桥封印写.封印计数(c)
+    except sqlite3.OperationalError:
+        return {"封印数": 0, "揭封数": 0, "半写袋": 0}
 
 
 def 演示成对(c) -> dict:
@@ -139,47 +167,80 @@ def 演示建桥(c, 域号: str = "域甲") -> dict:
 
 
 def 挂缆入桥(c, 桥号: str = "", 口名: str = "") -> dict:
-    if not 桥号:
-        桥 = c.execute("SELECT * FROM 桥盘台 WHERE 态='开' ORDER BY 建时 DESC LIMIT 1").fetchone()
-    else:
-        桥 = c.execute("SELECT * FROM 桥盘台 WHERE 桥号=?", (桥号,)).fetchone()
-    if not 桥:
-        raise 桥纽异常("无可用桥盘")
-    if 桥["态"] != "开":
-        raise 桥纽异常("封印桥不可挂缆")
-    if not 口名:
-        对 = c.execute(
-            "SELECT * FROM 对端口 WHERE 甲域=? AND 态='活' ORDER BY 成对时 DESC LIMIT 1",
-            (桥["所属域"],),
+    from app.modules import 拆桥封印写
+
+    c.isolation_level = None
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        if not 桥号:
+            桥 = c.execute(
+                "SELECT * FROM 桥盘台 WHERE 态='开' "
+                "ORDER BY 建时 DESC, rowid DESC LIMIT 1"
+            ).fetchone()
+        else:
+            桥 = c.execute("SELECT * FROM 桥盘台 WHERE 桥号=?", (桥号,)).fetchone()
+        if not 桥:
+            raise 桥纽异常("无可用桥盘", "无可用桥盘")
+        if 桥["态"] != "开":
+            raise 桥纽异常("桥盘非开，闸闭", "桥态非开")
+        # 挂缆闸只读台侧封印权威，自身不持封印态。
+        if 桥["封印态"] == 拆桥封印写.已封:
+            raise 桥纽异常(
+                f"桥{桥['桥号']}已封印，挂缆红，票{桥['桥封号']}",
+                "封印桥禁挂",
+            )
+        if not 口名:
+            对 = c.execute(
+                "SELECT * FROM 对端口 WHERE 甲域=? AND 态='活' "
+                "ORDER BY 成对时 DESC LIMIT 1",
+                (桥["所属域"],),
+            ).fetchone()
+            if not 对:
+                raise 桥纽异常("无对端可挂", "无对端可挂")
+            口名 = 对["甲端"]
+            域号 = 对["甲域"]
+        else:
+            对 = c.execute(
+                "SELECT * FROM 对端口 WHERE (甲端=? OR 乙端=?) AND 态='活'",
+                (口名, 口名),
+            ).fetchone()
+            if not 对:
+                raise 桥纽异常("口名不在活对端上", "口不在活对")
+            域号 = 对["甲域"] if 对["甲端"] == 口名 else 对["乙域"]
+            if 域号 != 桥["所属域"]:
+                raise 桥纽异常("跨域串挂禁", "跨域串挂禁")
+        已 = c.execute(
+            "SELECT * FROM 挂缆单 WHERE 口名=? AND 态!='卸'",
+            (口名,),
         ).fetchone()
-        if not 对:
-            raise 桥纽异常("无对端可挂")
-        口名 = 对["甲端"]
-        域号 = 对["甲域"]
-    else:
-        对 = c.execute(
-            "SELECT * FROM 对端口 WHERE (甲端=? OR 乙端=?) AND 态='活'",
-            (口名, 口名),
-        ).fetchone()
-        if not 对:
-            raise 桥纽异常("口名不在活对端上")
-        域号 = 对["甲域"] if 对["甲端"] == 口名 else 对["乙域"]
-        if 域号 != 桥["所属域"]:
-            raise 桥纽异常("跨域串挂禁")
-    已 = c.execute(
-        "SELECT * FROM 挂缆单 WHERE 口名=? AND 态!='卸'",
-        (口名,),
-    ).fetchone()
-    if 已:
-        raise 桥纽异常("口已挂缆")
-    ts = 现在()
-    缆号 = 新号("缆")
-    c.execute(
-        "INSERT INTO 挂缆单(缆号,口名,桥号,域号,态,挂时) VALUES(?,?,?,?,?,?)",
-        (缆号, 口名, 桥["桥号"], 域号, "挂", ts),
-    )
-    c.commit()
-    return {"缆号": 缆号, "口名": 口名, "桥号": 桥["桥号"], "总览": 总览(c)}
+        if 已:
+            raise 桥纽异常("口已挂缆", "口已挂缆")
+        ts = 现在()
+        缆号 = 新号("缆")
+        c.execute(
+            "INSERT INTO 挂缆单(缆号,口名,桥号,域号,态,挂时) "
+            "VALUES(?,?,?,?,?,?)",
+            (缆号, 口名, 桥["桥号"], 域号, "挂", ts),
+        )
+        # 挂缆先登则推进争代：同窗封印比对争代后失败闭，只许一笔成功。
+        c.execute(
+            "UPDATE 桥盘台 SET 争代=争代+1 WHERE 桥号=?", (桥["桥号"],)
+        )
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
+    印证 = 拆桥封印写.桥封印证(c, 桥["桥号"])
+    # 封印证为挂缆回包必备项，缺证即不发绿。
+    if not 印证 or "封印态" not in 印证 or "桥号" not in 印证:
+        raise 桥纽异常("挂缆回包缺封印证，整拒", "回包缺封印证")
+    return {
+        "缆号": 缆号,
+        "口名": 口名,
+        "桥号": 桥["桥号"],
+        "封印证": 印证,
+        "总览": 总览(c),
+    }
 
 
 def 占忙点(c, 缆号: str = "") -> dict:
@@ -256,8 +317,17 @@ def 桥纽核(c) -> dict:
         ).fetchone()
         if not 对:
             问题.append(f"缆{缆['缆号']}口不在活对")
+    # 封印核：桥号、封印有无、桥态回拍，错码同屏。
+    from app.modules import 拆桥封印写
+
+    try:
+        封印项, 封印问题 = 拆桥封印写.核封印(c)
+        问题.extend(封印问题)
+    except sqlite3.OperationalError:
+        封印项 = []
     return {
         "核对位": "通过" if not 问题 else "漂移",
         "问题": 问题,
+        "封印项": 封印项,
         "总览": 总览(c),
     }

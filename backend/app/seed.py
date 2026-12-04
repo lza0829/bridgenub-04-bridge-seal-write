@@ -1,11 +1,12 @@
 from app.db import 连接
-from app.modules import 桥纽栈
+from app.modules import 桥纽栈, 拆桥封印写
 
 空桩说明 = {
     "对端半截回滚": "空桩待实装",
     "桥代见证钉": "空桩待实装",
     "双挂互斥闸": "空桩待实装",
-    "拆桥封印写": "空桩待实装",
+    "拆桥封印写": "已实装：桥盘台侧封印权威（票/态同笔，挂闸只读）",
+    "桥清单封印": "已实装：封印只读清单，桥盘台封印徽同源读数",
     "忙点拆缆拒": "空桩待实装",
     "跨域串挂禁": "空桩待实装",
     "对端幂等键": "空桩待实装",
@@ -30,11 +31,21 @@ def 初始化库() -> None:
     c = 连接()
     try:
         桥纽栈.初始化(c)
+        拆桥封印写.初始化封印表(c)
         for 名, 说明 in 空桩说明.items():
+            态 = "实" if not 说明.startswith("空桩") else "空"
             c.execute(
                 "INSERT OR IGNORE INTO 空桩(名,说明,态) VALUES(?,?,?)",
-                (名, 说明, "空"),
+                (名, 说明, 态),
             )
+        c.execute(
+            "UPDATE 空桩 SET 说明=?, 态=? WHERE 名='拆桥封印写'",
+            (空桩说明["拆桥封印写"], "实"),
+        )
+        c.execute(
+            "UPDATE 空桩 SET 说明=?, 态=? WHERE 名='桥清单封印'",
+            (空桩说明["桥清单封印"], "实"),
+        )
         if c.execute("SELECT COUNT(*) FROM 网域袋").fetchone()[0] == 0:
             桥纽栈.演示清台(c)
         else:
